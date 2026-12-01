@@ -1,0 +1,10 @@
+.git
+.gitignore
+.venv
+__pycache__
+*.pyc
+.DS_Store
+logs
+*.log
+get-pip.py
+README.md

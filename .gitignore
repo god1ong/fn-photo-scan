@@ -1,2 +1,17 @@
-# 忽略 .env 文件
+# 忽略环境变量文件
+.env
 env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# 日志
+logs/
+*.log
+
+# 系统/编辑器
+.DS_Store
+.idea/
+.vscode/
