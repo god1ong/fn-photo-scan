@@ -133,7 +133,7 @@ docker compose logs -f
 | `WATCH_SCAN_SCOPE` | | `all` | `all`=监听触发后扫描全部文件夹；`config`=遵循 `FNOS_PHOTO_FOLDER_IDS` |
 | `CRON_SCHEDULE` | | - | Cron 表达式（兜底通道），不设置且无 `WATCH_PATHS` 时执行单次任务 |
 | `TZ` | | `Asia/Shanghai` | 容器时区 |
-| `HTTP_TIMEOUT` | | `30` | 单次 HTTP 请求超时秒数 |
+| `HTTP_TIMEOUT` | | `60` | 单次 HTTP 请求超时秒数（scan 为同步接口，大目录会被前置代理 60s 截断） |
 | `SCAN_LOCK_FILE` | | `/tmp/fnos-photoscan.lock` | 扫描互斥锁文件路径 |
 
 > 未设置 `WATCH_PATHS` 且未设置 `CRON_SCHEDULE` → 容器执行一次扫描后退出（保持旧行为）。
@@ -251,6 +251,18 @@ sdk/             # FNOS 客户端（WebSocket 登录）
 - 提高 `WATCH_DEBOUNCE` 与 `WATCH_COOLDOWN`
 - 用 `WATCH_EXT_ALLOW` 只关注照片/视频扩展名
 - 确认缩略图目录已被忽略（群晖 `@eaDir`、QNAP `.@__thumb`，自定义目录用 `WATCH_IGNORE_DIRS` 追加）
+
+**日志里出现「已有扫描任务在执行，本次触发跳过」**
+- 正常现象：监听与 cron 撞车时由文件锁去重，无需处理
+
+**日志里出现「未等到返回（服务端可能仍在扫描）」或 `HTTP 504`**
+- FNOS 的 `folder/scan` 是**同步接口**，大相册一次扫描要几分钟，会被前置反向代理在 60s 处截断（504）
+- **扫描任务本身仍在服务端继续**，可用任务面板接口确认：`/p/api/v1/task-panel/list` 中 `state=scanning`
+- 本项目对该异常只记录不中断，因此整轮仍会跑完并清理任务；换个判断标准看日志即可
+
+**日志里出现「Folder is scanning, please do not scan repeatedly」**
+- FNOS 自身的去重：该文件夹已有一轮扫描在跑，本次提交被拒（并非失败）
+- 新一轮触发要等上一轮扫描结束后才生效，兜底由 cron 或下一次文件变动触发
 
 **日志里出现「已有扫描任务在执行，本次触发跳过」**
 - 正常现象：监听与 cron 撞车时由文件锁去重，无需处理

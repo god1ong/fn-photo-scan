@@ -46,8 +46,9 @@ FNOS_HOST = os.getenv("FNOS_HOST", "").strip()
 USERNAME = os.getenv("FNOS_USERNAME", "").strip()
 PASSWORD = os.getenv("FNOS_PASSWORD", "")
 
-# 单次 HTTP 请求超时（秒），避免网络异常时任务挂死
-HTTP_TIMEOUT = float(os.getenv("HTTP_TIMEOUT", "30"))
+# 单次 HTTP 请求超时（秒）。scan 接口是同步接口，大目录会被前置代理在 60s 截断（504），
+# 设更长没有意义；保留 60s 以便「恰好能返回」的大目录正常拿到 code=0
+HTTP_TIMEOUT = float(os.getenv("HTTP_TIMEOUT", "60"))
 # 扫描互斥锁：监听进程与 cron 进程共用，避免重复扫描
 LOCK_FILE = os.getenv("SCAN_LOCK_FILE", "/tmp/fnos-photoscan.lock")
 
@@ -279,20 +280,33 @@ async def scan_once(trigger: str = "manual", folder_scope: str = "config") -> No
         # 4️⃣ 扫描所有文件夹
         log("🔄 开始扫描文件夹...")
         success_count = 0
+        fail_count = 0
 
         for folder_id in folder_ids:
             log(f"   📂 扫描文件夹 {folder_id}...")
-            scan_response = make_request("POST", FOLDER_SCAN_PATH, token, {"folder_id": folder_id})
-
-            if scan_response.get("code") == 0:
-                log(f"   ✅ 文件夹 {folder_id} 扫描成功")
-                success_count += 1
-            else:
-                log(f"   ❌ 文件夹 {folder_id} 扫描失败: {scan_response.get('msg', 'Unknown error')}")
+            try:
+                scan_response = make_request(
+                    "POST", FOLDER_SCAN_PATH, token, {"folder_id": folder_id}
+                )
+                if scan_response.get("code") == 0:
+                    log(f"   ✅ 文件夹 {folder_id} 扫描成功")
+                    success_count += 1
+                else:
+                    log(f"   ❌ 文件夹 {folder_id} 扫描失败: {scan_response.get('msg', 'Unknown error')}")
+                    fail_count += 1
+            except Exception as e:
+                # 单个文件夹超时/失败不应中断整轮扫描。
+                # scan 是同步接口，大目录常被前置代理 60s 截断（504），但服务端扫描任务仍在继续，
+                # 可通过 task-panel/list 观察到 state=scanning，故此处仅记录不抛出。
+                log(f"   ⏳ 文件夹 {folder_id} 未等到返回（服务端可能仍在扫描）: {e}")
+                fail_count += 1
 
             time.sleep(0.1)
 
-        log(f"📊 扫描完成！成功: {success_count}/{len(folder_ids)}")
+        summary = f"📊 扫描完成！成功: {success_count}/{len(folder_ids)}"
+        if fail_count:
+            summary += f"（失败 {fail_count} 个）"
+        log(summary)
 
         # 5️⃣ 清理已完成的任务
         log("=" * 60)

@@ -27,6 +27,8 @@ services:
       # 只在这些扩展名变动时才触发（留空=任意文件）
       # - WATCH_EXT_ALLOW=.jpg,.jpeg,.png,.heic,.heif,.mp4,.mov
       # - WATCH_SCAN_ON_START=true
+      # 触发后只扫 FNOS_PHOTO_FOLDER_IDS 里的目录（默认 all=全部）
+      # - WATCH_SCAN_SCOPE=config
 
       # ===== 兜底通道：cron 定时扫描 =====
       - CRON_SCHEDULE=0 */6 * * *

@@ -18,8 +18,10 @@ ENV TZ=Asia/Shanghai \
 WORKDIR /app
 
 # 复制 requirements.txt 并安装 Python 依赖（含 watchdog）
+# 国内网络构建时可指定镜像源：--build-arg PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+ARG PIP_INDEX_URL=https://pypi.org/simple
+RUN pip install --no-cache-dir -i "${PIP_INDEX_URL}" --timeout 60 --retries 5 -r requirements.txt
 
 # 复制应用文件
 COPY fnPhotoScan.py .
